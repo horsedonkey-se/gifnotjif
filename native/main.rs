@@ -7,6 +7,8 @@ mod model;
 #[cfg(windows)]
 mod pipeline;
 #[cfg(windows)]
+mod preview;
+#[cfg(windows)]
 mod ui;
 #[cfg(windows)]
 mod windows;
@@ -16,6 +18,13 @@ pub use model::{Rect, Settings};
 
 #[cfg(windows)]
 fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--preview")
+    {
+        preview::run();
+        return;
+    }
     app::run();
 }
 

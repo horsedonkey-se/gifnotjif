@@ -14,6 +14,7 @@ $sourceExe = (Get-Item -LiteralPath $ExecutablePath).FullName
 $sourceFfmpeg = (Get-Item -LiteralPath $FfmpegPath).FullName
 $sourceClipboard = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\src\main\scripts\copy-gif.ps1')).FullName
 $license = Join-Path $PSScriptRoot '..\LICENSE'
+$interLicense = Join-Path $PSScriptRoot '..\assets\inter\OFL.txt'
 $programs = Join-Path $env:LOCALAPPDATA 'Programs'
 $destination = Join-Path $programs 'gifnotjif-gpui'
 $targetExe = Join-Path $destination 'gifnotjif.exe'
@@ -32,6 +33,7 @@ try {
     Copy-Item -LiteralPath $sourceFfmpeg -Destination (Join-Path $stage 'ffmpeg.exe')
     Copy-Item -LiteralPath $sourceClipboard -Destination (Join-Path $stage 'copy-gif.ps1')
     Copy-Item -LiteralPath $license -Destination (Join-Path $stage 'LICENSE')
+    Copy-Item -LiteralPath $interLicense -Destination (Join-Path $stage 'Inter-OFL.txt')
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut($stagedShortcut)
     $link.TargetPath = $targetExe

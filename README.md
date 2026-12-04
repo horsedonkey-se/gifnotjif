@@ -35,6 +35,8 @@ local-test build has no automatic updater.
 
 For development, set `GIFNOTJIF_FFMPEG` to your FFmpeg executable and use
 `cargo run --locked`. `cargo test --locked` runs the Windows unit tests.
+Run `cargo run --locked -- --preview` to try the picker and recording bar
+without recording the screen or replacing the installed tray app.
 
 ### Electron releases
 

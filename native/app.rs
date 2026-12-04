@@ -79,6 +79,7 @@ impl Render for TrayLifetime {
 }
 
 fn new_tray_app(cx: &mut App) -> Result<Controller> {
+    ui::load_inter(cx);
     let bounds = Rect {
         x: 0,
         y: 0,
@@ -711,6 +712,7 @@ impl Controller {
                 focus.focus(window);
                 cx.new(|_| Picker {
                     mode: Mode::Region,
+                    sample_only: false,
                     can_pick_window,
                     preview: None,
                     dragging: false,

@@ -1,15 +1,34 @@
-use std::sync::mpsc::Sender;
+use std::{borrow::Cow, sync::mpsc::Sender};
 
 use gpui::{
-    Bounds, Context, Div, FocusHandle, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, point, px, rgb, rgba,
-    size,
+    App, Bounds, Context, Div, FocusHandle, FontWeight, Global, Hsla, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, PathBuilder, Render, StatefulInteractiveElement,
+    Styled, Window, WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions, canvas, div, point, px, rgb, rgba, size,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::HWND;
 
 use crate::{Rect, windows::Monitor};
+
+struct UiFont(&'static str);
+impl Global for UiFont {}
+
+pub fn load_inter(cx: &mut App) {
+    let inter: &[u8] = include_bytes!("../assets/inter/Inter.ttf");
+    let family = match cx.text_system().add_fonts(vec![Cow::Borrowed(inter)]) {
+        Ok(()) => "Inter",
+        Err(error) => {
+            eprintln!("Could not load Inter: {error:#}");
+            "Segoe UI"
+        }
+    };
+    cx.set_global(UiFont(family));
+}
+
+pub fn font_family(cx: &App) -> &'static str {
+    cx.global::<UiFont>().0
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -59,13 +78,13 @@ impl Theme {
             amber,
         ] = if dark {
             [
-                0x1b1b1b, 0xf5f5f5, 0xa3a3a3, 0x383838, 0x252525, 0x404040, 0xf5f5f5, 0x171717,
-                0xf87171, 0xfbbf24,
+                0x242426, 0xf5f5f7, 0xb9b9c0, 0x434347, 0x18181a, 0x37373b, 0x86b9ff, 0x10213b,
+                0xff6961, 0xfbbf24,
             ]
         } else {
             [
-                0xffffff, 0x262626, 0x525252, 0xe5e5e5, 0xf5f5f5, 0xe5e5e5, 0x262626, 0xfafafa,
-                0xb91c1c, 0x92400e,
+                0xf9f9fb, 0x1d1d1f, 0x55555e, 0xd8d8dd, 0xeaeaec, 0xe0e0e5, 0x0061cf, 0xffffff,
+                0xcf2433, 0x92400e,
             ]
         };
         Self {
@@ -82,30 +101,86 @@ impl Theme {
         }
     }
 
-    fn panel(&self) -> Div {
+    fn panel(&self, cx: &App) -> Div {
         div()
             .flex()
             .items_center()
             .bg(self.surface)
             .border_1()
             .border_color(self.border)
-            .rounded(px(10.))
+            .rounded(px(12.))
             .shadow_sm()
             .text_color(self.text)
             .text_size(px(13.))
-            .font_family("Segoe UI")
+            .font_family(font_family(cx))
     }
 
     fn key(&self, label: &'static str) -> Div {
         div()
             .border_1()
             .border_color(self.border)
-            .rounded(px(4.))
+            .rounded(px(5.))
+            .flex()
+            .items_center()
+            .h(px(20.))
             .px(px(5.))
             .text_size(px(11.))
-            .text_color(self.text)
+            .text_color(self.muted)
             .child(label)
     }
+}
+
+fn mode_icon(mode: Mode, ink: Hsla) -> Div {
+    let frame = div().relative().flex_none().w(px(13.)).h(px(10.));
+    if mode == Mode::Window {
+        return frame
+            .rounded(px(2.))
+            .border_1()
+            .border_color(ink)
+            .child(div().absolute().top(px(2.)).w_full().h(px(1.)).bg(ink));
+    }
+    // Corner marks distinguish a crop area from the window's complete frame.
+    frame
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size(px(4.))
+                .border_t_1()
+                .border_l_1()
+                .border_color(ink),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .right_0()
+                .size(px(4.))
+                .border_t_1()
+                .border_r_1()
+                .border_color(ink),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .size(px(4.))
+                .border_b_1()
+                .border_l_1()
+                .border_color(ink),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom_0()
+                .right_0()
+                .size(px(4.))
+                .border_b_1()
+                .border_r_1()
+                .border_color(ink),
+        )
 }
 
 pub fn popup(bounds: Rect, scale: f32) -> WindowOptions {
@@ -147,6 +222,7 @@ pub struct Preview {
 
 pub struct Picker {
     pub mode: Mode,
+    pub sample_only: bool,
     pub can_pick_window: bool,
     pub preview: Option<Preview>,
     pub dragging: bool,
@@ -157,7 +233,7 @@ pub struct Picker {
 }
 
 impl Render for Picker {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_window(window);
         let bounds = self.monitor.bounds;
         let scale = self.monitor.scale;
@@ -176,6 +252,7 @@ impl Render for Picker {
         let actions = self.actions.clone();
         let release = actions.clone();
         let release_outside = release.clone();
+        let cancel = actions.clone();
         let keyboard = actions.clone();
         let index = self.index;
         let physical = move |position: gpui::Point<gpui::Pixels>, window: &Window| {
@@ -219,10 +296,41 @@ impl Render for Picker {
         }) {
             let (x, y, w, h) = dims(clipped);
             root = root
-                .child(overlay(0., 0., width, y).bg(dim))
-                .child(overlay(0., y + h, width, (height - y - h).max(0.)).bg(dim))
-                .child(overlay(0., y, x, h).bg(dim))
-                .child(overlay(x + w, y, (width - x - w).max(0.), h).bg(dim))
+                .child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, (), window, _| {
+                            let left = bounds.origin.x;
+                            let top = bounds.origin.y;
+                            let right = left + bounds.size.width;
+                            let bottom = top + bounds.size.height;
+                            let hole_left = left + px(x);
+                            let hole_top = top + px(y);
+                            let hole_right = hole_left + px(w);
+                            let hole_bottom = hole_top + px(h);
+                            // Paint one scrim with a cutout so fractional scaling
+                            // doesn't leave seams between adjacent rectangles.
+                            let mut path = PathBuilder::fill();
+                            path.move_to(point(left, top));
+                            path.line_to(point(right, top));
+                            path.line_to(point(right, bottom));
+                            path.line_to(point(left, bottom));
+                            path.close();
+                            path.move_to(point(hole_left, hole_top));
+                            path.line_to(point(hole_left, hole_bottom));
+                            path.line_to(point(hole_right, hole_bottom));
+                            path.line_to(point(hole_right, hole_top));
+                            path.close();
+                            if let Ok(path) = path.build() {
+                                window.paint_path(path, dim);
+                            }
+                        },
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+                )
                 .child(
                     overlay(x, y, w, h)
                         .border_1()
@@ -237,17 +345,18 @@ impl Render for Picker {
             };
             root = root.child(
                 theme
-                    .panel()
+                    .panel(cx)
                     .absolute()
                     .left(px(x.min((width - 210.).max(0.))))
-                    .top(px(if y + h + 40. <= height {
+                    .top(px(if y + h + 32. <= height {
                         y + h + 6.
                     } else {
-                        (y - 34.).max(0.)
+                        (y - 32.).max(0.)
                     }))
                     .max_w(px(width.clamp(1., 320.)))
-                    .h(px(28.))
+                    .h(px(26.))
                     .px(px(9.))
+                    .text_size(px(11.))
                     .child(div().text_ellipsis().child(label)),
             );
         } else {
@@ -259,20 +368,25 @@ impl Render for Picker {
 
         let mode_button = |id, label, mode, enabled| {
             let active = self.mode == mode;
+            let ink = if active { theme.text } else { theme.muted };
             let actions = self.actions.clone();
             let mut button = div()
                 .id(id)
-                .rounded(px(6.))
-                .border_1()
-                .border_color(if active { theme.border } else { rgba(0).into() })
+                .rounded(px(7.))
                 .bg(if active {
                     theme.surface
                 } else {
                     rgba(0).into()
                 })
-                .text_color(if active { theme.text } else { theme.muted })
-                .px(px(11.))
-                .py(px(4.))
+                .text_color(ink)
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .h(px(28.))
+                .w(px(90.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(mode_icon(mode, ink))
                 .child(label);
             if enabled {
                 button = button
@@ -289,52 +403,84 @@ impl Render for Picker {
         root.child(
             div()
                 .absolute()
-                .top(px(24.))
+                .top(px(20.))
                 .w_full()
                 .flex()
                 .justify_center()
                 .child(
                     theme
-                        .panel()
+                        .panel(cx)
                         .gap(px(10.))
-                        .p(px(6.))
-                        .pr(px(10.))
+                        .p(px(5.))
                         .cursor_default()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
                             div()
                                 .flex()
-                                .bg(theme.track)
-                                .rounded(px(8.))
-                                .p(px(2.))
-                                .child(mode_button("region-mode", "Region", Mode::Region, true))
-                                .child(mode_button(
-                                    "window-mode",
-                                    "Window",
-                                    Mode::Window,
-                                    self.can_pick_window,
-                                )),
+                                .items_center()
+                                .gap(px(5.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .bg(theme.track)
+                                        .rounded(px(9.))
+                                        .p(px(2.))
+                                        .child(mode_button(
+                                            "region-mode",
+                                            "Region",
+                                            Mode::Region,
+                                            true,
+                                        ))
+                                        .child(mode_button(
+                                            "window-mode",
+                                            "Window",
+                                            Mode::Window,
+                                            self.can_pick_window,
+                                        )),
+                                )
+                                .child(theme.key("Tab")),
                         )
                         .child(
                             div()
+                                .w(px(104.))
+                                .h(px(28.))
+                                .flex()
+                                .items_center()
                                 .text_color(theme.muted)
-                                .child(if self.mode == Mode::Region {
-                                    "Drag to select"
-                                } else {
-                                    "Click a window"
+                                .child(match (self.sample_only, self.mode) {
+                                    (true, Mode::Region) => "Sample region",
+                                    (true, Mode::Window) => "Sample window",
+                                    (false, Mode::Region) => "Drag to select",
+                                    (false, Mode::Window) => "Click a window",
                                 }),
                         )
                         .child(div().h(px(18.)).w(px(1.)).bg(theme.border))
-                        .child(theme.key("Tab"))
-                        .child(theme.key("Esc")),
+                        .child(
+                            div()
+                                .id("cancel-selection")
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .h(px(28.))
+                                .px(px(6.))
+                                .rounded(px(7.))
+                                .cursor_pointer()
+                                .text_color(theme.muted)
+                                .hover(|style| style.bg(theme.hover).text_color(theme.text))
+                                .on_click(move |_, _, _| {
+                                    let _ = cancel.send(Action::CancelSelection);
+                                })
+                                .child("Cancel")
+                                .child(theme.key("Esc")),
+                        ),
                 ),
         )
     }
 }
 
-pub const HUD_WIDTH: f32 = 292.;
-pub const HUD_HEIGHT: f32 = 58.;
+pub const HUD_WIDTH: f32 = 252.;
+pub const HUD_HEIGHT: f32 = 52.;
 
 pub struct Hud {
     pub actions: Sender<Action>,
@@ -344,12 +490,19 @@ pub struct Hud {
 }
 
 impl Render for Hud {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::for_window(window);
-        let mut bar = theme.panel().size_full().px(px(10.)).gap(px(9.));
+        let mut bar = theme.panel(cx).size_full().px(px(8.)).gap(px(8.));
         if let Some(status) = self.status {
             bar = bar
-                .child(div().w(px(7.)).h(px(7.)).rounded_full().bg(theme.muted))
+                .child(
+                    div()
+                        .ml(px(4.))
+                        .w(px(6.))
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(theme.muted),
+                )
                 .child(status);
         } else {
             let remaining = self.limit.saturating_sub(self.elapsed);
@@ -364,26 +517,33 @@ impl Render for Hud {
             let stop = self.actions.clone();
             let discard = self.actions.clone();
             bar = bar
-                .child(div().w(px(7.)).h(px(7.)).rounded_full().bg(if warn {
-                    theme.amber
-                } else {
-                    theme.red
-                }))
+                .child(
+                    div()
+                        .ml(px(4.))
+                        .w(px(6.))
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(if warn { theme.amber } else { theme.red }),
+                )
                 .child(
                     div()
                         .flex_1()
+                        .min_w_0()
+                        .text_ellipsis()
                         .text_color(if warn { theme.amber } else { theme.text })
                         .child(clock),
                 )
+                .child(div().w(px(1.)).h(px(18.)).bg(theme.border))
                 .child(
                     div()
                         .id("discard-take")
                         .cursor_pointer()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme.border)
-                        .px(px(9.))
-                        .py(px(4.))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(px(30.))
+                        .rounded(px(7.))
+                        .px(px(8.))
                         .text_color(theme.muted)
                         .hover(|style| style.bg(theme.track).text_color(theme.red))
                         .on_click(move |_, _, _| {
@@ -395,15 +555,21 @@ impl Render for Hud {
                     div()
                         .id("stop-take")
                         .cursor_pointer()
-                        .rounded(px(6.))
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(px(30.))
+                        .rounded(px(7.))
                         .bg(theme.primary)
                         .text_color(theme.on_primary)
-                        .px(px(13.))
-                        .py(px(5.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .gap(px(6.))
+                        .px(px(11.))
                         .hover(|style| style.opacity(0.85))
                         .on_click(move |_, _, _| {
                             let _ = stop.send(Action::Stop);
                         })
+                        .child(div().size(px(7.)).rounded(px(1.5)).bg(theme.on_primary))
                         .child("Stop"),
                 );
         }
