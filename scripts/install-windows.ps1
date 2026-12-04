@@ -12,7 +12,7 @@ if ($env:OS -ne 'Windows_NT') { throw 'This installer requires Windows.' }
 
 $sourceExe = (Get-Item -LiteralPath $ExecutablePath).FullName
 $sourceFfmpeg = (Get-Item -LiteralPath $FfmpegPath).FullName
-$sourceClipboard = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\src\main\scripts\copy-gif.ps1')).FullName
+$sourceClipboard = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'copy-gif.ps1')).FullName
 $license = Join-Path $PSScriptRoot '..\LICENSE'
 $interLicense = Join-Path $PSScriptRoot '..\assets\inter\OFL.txt'
 $programs = Join-Path $env:LOCALAPPDATA 'Programs'

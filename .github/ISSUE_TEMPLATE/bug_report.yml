@@ -10,28 +10,22 @@ body:
     validations:
       required: true
 
-  - type: dropdown
-    id: platform
+  - type: input
+    id: windows
     attributes:
-      label: Platform
-      options:
-        - Windows
-        - macOS
-        - Linux (X11)
-        - Linux (Wayland)
+      label: Windows version and build
+      description: Run `winver` to find this.
     validations:
       required: true
 
   - type: textarea
-    id: doctor
+    id: setup
     attributes:
-      label: Output of `npm run doctor`
+      label: Setup and error details
       description: >
-        This prints the displays, scaling, ffmpeg path, and platform support the
-        app sees. Most capture bugs are visible here. Paste it as is.
+        Include the gifnotjif version or commit, FFmpeg version, display count
+        and scaling, and any error text you saw.
       render: text
-    validations:
-      required: true
 
   - type: input
     id: stage

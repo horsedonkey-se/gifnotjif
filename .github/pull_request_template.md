@@ -1,7 +1,7 @@
 **What this changes and why.**
 
-**Where you ran it.** Which platform, and what you actually did: a real
-recording, `npm run spike`, or typecheck only. "Untested on macOS" is a fine
-answer.
+**How you tested it.** Include your Windows version and what you tried:
+the UI preview, a real recording, or automated checks.
 
-- [ ] `npm run typecheck` passes
+- [ ] `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+  and `cargo test --locked` pass

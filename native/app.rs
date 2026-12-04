@@ -358,7 +358,7 @@ impl Controller {
         let clipboard = if clipboard.is_file() {
             clipboard
         } else {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main/scripts/copy-gif.ps1")
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/copy-gif.ps1")
         };
         let root = if let Some(path) = std::env::var_os("GIFNOTJIF_DATA_DIR") {
             PathBuf::from(path)

@@ -1,3 +1,8 @@
+# Legacy release notes: Electron 0.1.0
+
+These notes describe the retired Electron app. See the [installation guide](install.md)
+for the current Windows build.
+
 First stable release. Windows and macOS (Intel and Apple silicon) are tested and
 working. A Linux X11 build is published but has never been run, so treat it as
 experimental.

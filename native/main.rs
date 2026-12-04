@@ -30,8 +30,6 @@ fn main() {
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!(
-        "The native tray app currently supports Windows. See the README for macOS and Linux."
-    );
+    eprintln!("gifnotjif currently supports Windows only.");
     std::process::exit(1);
 }
