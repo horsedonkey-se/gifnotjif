@@ -11,6 +11,33 @@ Windows works today, and so does macOS. Linux on X11 has an adapter that has not
 
 ## Installing it
 
+### Native Windows build
+
+The Windows port uses Rust and GPUI, with a coss-inspired picker and recording
+bar. It is the native local-test build; the existing release downloads below
+still use Electron. macOS and Linux still use the Electron app.
+
+On Windows, install stable Rust and the Visual Studio C++ build tools (MSVC and
+a Windows SDK). Supply a Windows `ffmpeg.exe` with `gdigrab`, `libx264`, and the
+GIF palette filters, then build and install for your user:
+
+```powershell
+cargo build --locked --release
+.\scripts\install-windows.ps1 -FfmpegPath C:\tools\ffmpeg.exe
+```
+
+Quit the Electron tray app and open **gifnotjif (GPUI)** from Start. Use
+`Ctrl+Shift+G` to select and stop; `Esc` cancels a picker or discards a recording.
+The tray tooltip shows the actual hotkey if the preferred one was held by
+another app. The port uses the same `%APPDATA%\gifnotjif` settings and recordings
+folders, and the same Windows animated GIF clipboard formats. The native
+local-test build has no automatic updater.
+
+For development, set `GIFNOTJIF_FFMPEG` to your FFmpeg executable and use
+`cargo run --locked`. `cargo test --locked` runs the Windows unit tests.
+
+### Electron releases
+
 Grab an installer from [Releases](https://github.com/horsedonkey-se/gifnotjif/releases):
 `.exe` for Windows, `.dmg` for macOS, `.AppImage` for Linux.
 
