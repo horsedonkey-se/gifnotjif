@@ -569,7 +569,7 @@ impl Render for Hud {
                         .on_click(move |_, _, _| {
                             let _ = stop.send(Action::Stop);
                         })
-                        .child(div().size(px(7.)).rounded(px(1.5)).bg(theme.on_primary))
+                        .child(div().size(px(8.)).rounded(px(1.5)).bg(theme.on_primary))
                         .child("Stop"),
                 );
         }
