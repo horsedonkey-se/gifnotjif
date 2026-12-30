@@ -14,3 +14,15 @@ jobs:
       - run: cargo +stable fmt --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
+
+  native-macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - run: cargo +stable fmt --check
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: command -v ffmpeg || brew install ffmpeg
+      - run: GIFNOTJIF_FFMPEG="$(command -v ffmpeg)" cargo +stable test --locked -- --include-ignored
+      - run: scripts/test-macos.sh
+      - run: scripts/install-macos.sh "$RUNNER_TEMP/Applications"

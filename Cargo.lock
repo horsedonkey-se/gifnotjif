@@ -2165,6 +2165,7 @@ name = "gifnotjif"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "cc",
  "global-hotkey",
  "gpui",
  "image",

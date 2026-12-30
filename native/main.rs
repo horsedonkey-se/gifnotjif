@@ -2,9 +2,11 @@
 
 #[cfg(windows)]
 mod app;
-#[cfg(windows)]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(windows, target_os = "macos"))]
 mod model;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod pipeline;
 #[cfg(windows)]
 mod preview;
@@ -13,7 +15,7 @@ mod ui;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use model::{Rect, Settings};
 
 #[cfg(windows)]
@@ -28,8 +30,13 @@ fn main() {
     app::run();
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn main() {
-    eprintln!("gifnotjif currently supports Windows only.");
+    macos::run();
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn main() {
+    eprintln!("gifnotjif supports Windows and macOS.");
     std::process::exit(1);
 }

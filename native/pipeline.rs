@@ -1,40 +1,54 @@
 use std::collections::VecDeque;
 use std::fs;
-use std::io::{self, Read, Write};
+#[cfg(windows)]
+use std::io::Write;
+use std::io::{self, Read};
+#[cfg(windows)]
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command as ProcessCommand, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+#[cfg(windows)]
+use std::sync::mpsc::Sender;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
+#[cfg(windows)]
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     SetInformationJobObject, TerminateJobObject,
 };
 
-use crate::{Rect, Settings};
+#[cfg(windows)]
+use crate::Rect;
+use crate::Settings;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+#[cfg(windows)]
 const STOP_GRACE: Duration = Duration::from_secs(5);
+#[cfg(windows)]
 const CLIPBOARD_TIMEOUT: Duration = Duration::from_secs(30);
 const LOG_LIMIT: usize = 8 * 1024;
 static NEXT_TAKE: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(windows)]
 pub struct Take {
     pub commands: Sender<Command>,
     pub events: Receiver<Event>,
 }
 
 pub enum Command {
+    #[cfg(windows)]
     Stop,
     Discard,
 }
 
+#[cfg(windows)]
 pub enum Event {
     Capturing,
     Encoding,
@@ -47,6 +61,7 @@ pub enum Event {
     Failed(String),
 }
 
+#[cfg(windows)]
 pub fn record(
     ffmpeg: PathBuf,
     clipboard_script: PathBuf,
@@ -75,6 +90,7 @@ pub fn record(
     Ok(Take { commands, events })
 }
 
+#[cfg(windows)]
 fn run_take(
     ffmpeg: &Path,
     clipboard_script: &Path,
@@ -144,6 +160,7 @@ fn run_take(
     })
 }
 
+#[cfg(windows)]
 fn finish_capture(capture: &mut RunningProcess, control: &Receiver<Command>) -> Result<bool> {
     let mut stop_deadline = None;
     loop {
@@ -232,6 +249,7 @@ fn encode(
     run_stage(&mut gif, "GIF encoding", control, None)
 }
 
+#[cfg(windows)]
 fn copy(script: &Path, gif: &Path, control: &Receiver<Command>) -> Result<()> {
     let mut command = hidden_command(Path::new("powershell.exe"));
     command
@@ -264,12 +282,17 @@ fn run_stage(
     timeout: Option<Duration>,
 ) -> Result<bool> {
     // Check already queued cancellation before launching the next child.
+    #[cfg(windows)]
     loop {
         match control.try_recv() {
             Ok(Command::Stop) => {}
             Err(mpsc::TryRecvError::Empty) => break,
             Ok(Command::Discard) | Err(mpsc::TryRecvError::Disconnected) => return Ok(false),
         }
+    }
+    #[cfg(target_os = "macos")]
+    if !matches!(control.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+        return Ok(false);
     }
     let mut process = RunningProcess::spawn(command, stage)?;
     let started = Instant::now();
@@ -300,13 +323,17 @@ fn ffmpeg_command(ffmpeg: &Path) -> ProcessCommand {
 
 fn hidden_command(program: &Path) -> ProcessCommand {
     let mut command = ProcessCommand::new(program);
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     command.stdin(Stdio::null()).stdout(Stdio::null());
     command
 }
 
 struct RunningProcess {
+    #[cfg(windows)]
     job: OwnedHandle,
     child: Child,
     stderr: Option<JoinHandle<VecDeque<u8>>>,
@@ -315,6 +342,7 @@ struct RunningProcess {
 
 impl RunningProcess {
     fn spawn(command: &mut ProcessCommand, stage: &str) -> Result<Self> {
+        #[cfg(windows)]
         let job = child_job().with_context(|| format!("could not supervise {stage}"))?;
         let child = command
             .stderr(Stdio::piped())
@@ -323,6 +351,7 @@ impl RunningProcess {
         // Establish the guard before starting the reader, in case creating the
         // reader thread fails after the child has already been launched.
         let mut process = Self {
+            #[cfg(windows)]
             job,
             child,
             stderr: None,
@@ -330,6 +359,7 @@ impl RunningProcess {
         };
         // Tie FFmpeg (and any descendants) to this handle. Windows closes the
         // handle even if the tray process is killed before Rust can unwind.
+        #[cfg(windows)]
         if unsafe {
             AssignProcessToJobObject(process.job.as_raw_handle(), process.child.as_raw_handle())
         } == 0
@@ -359,6 +389,7 @@ impl RunningProcess {
     fn terminate(&mut self) {
         if !self.reaped {
             // The child can exit on its own between checking and killing.
+            #[cfg(windows)]
             unsafe {
                 TerminateJobObject(self.job.as_raw_handle(), 1);
             }
@@ -387,6 +418,7 @@ impl RunningProcess {
     }
 }
 
+#[cfg(windows)]
 fn child_job() -> io::Result<OwnedHandle> {
     // Default security attributes make this handle non-inheritable.
     let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
@@ -436,9 +468,9 @@ fn read_tail(mut stderr: impl Read) -> VecDeque<u8> {
     tail
 }
 
-struct TakeFiles {
+pub(crate) struct TakeFiles {
     work: PathBuf,
-    video: PathBuf,
+    pub(crate) video: PathBuf,
     palette: PathBuf,
     staged_gif: PathBuf,
     saved_gif: PathBuf,
@@ -454,7 +486,22 @@ pub fn workspace_owner(name: &str) -> Option<u32> {
 }
 
 impl TakeFiles {
-    fn create(directory: &Path) -> Result<Self> {
+    #[cfg(target_os = "macos")]
+    pub fn finish(
+        self,
+        ffmpeg: &Path,
+        settings: &Settings,
+        control: &Receiver<Command>,
+    ) -> Result<PathBuf> {
+        anyhow::ensure!(
+            encode(ffmpeg, &self, settings, control)?,
+            "Encoding cancelled"
+        );
+        self.publish()?;
+        Ok(self.saved_gif.clone())
+    }
+
+    pub fn create(directory: &Path) -> Result<Self> {
         fs::create_dir_all(directory).context("could not create the recordings folder")?;
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -536,6 +583,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn closing_a_child_job_stops_the_process() -> Result<()> {
         use windows_sys::Win32::{
