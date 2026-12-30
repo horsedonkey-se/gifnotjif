@@ -41,7 +41,7 @@ Quit any older copy of gifnotjif. From the repository root, run:
 
 ```sh
 ./scripts/install-macos.sh
-open ~/Applications/gifnotjif.app
+open /Applications/gifnotjif.app
 ```
 
 The installer builds for this Mac, copies FFmpeg into the app, and signs the

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-dest="${1:-$HOME/Applications}"
+dest="${1:-/Applications}"
 ffmpeg="${GIFNOTJIF_FFMPEG:-$(command -v ffmpeg || true)}"
 if [[ ! -x "$ffmpeg" || ! -f "$ffmpeg" ]]; then
     echo "Install FFmpeg or set GIFNOTJIF_FFMPEG to its executable." >&2
